@@ -9,6 +9,8 @@ All notable changes to `asignua/filament-redirects` are documented here.
 - The suite also runs with UUID user keys (extra CI job).
 - PostgreSQL: new `Relations\StringKeyMorphMany` for a host's `redirects()` relation (binds the record key as a string, lazy and eager; `has()` / `withCount()` compare as text), and `Redirect::entity()` binds the stored key in the record model's key type — an integer key against the string column failed with `operator does not exist: character varying = integer`.
 - `Keys::normalize()` turns only canonical integers within PHP_INT_MAX into an int (`"000123"` and longer numbers stay strings, `"0"` is 0); new model-aware `Keys::forModel()`.
+- `Keys::normalize()` gives null for a negative int (`"-5"` stays a string); `Keys::forModel()` trims a string, and for a `HasUuids` / `HasUlids` model takes only a UUID / ULID, in lower case (a hand-typed upper-case UUID matches what PostgreSQL hands back; an integer or other string finds nothing instead of a PostgreSQL error).
+- PostgreSQL: `Redirect::whereHasMorph('entity', …)` compares `entity_id` with the record key as text (new `Relations\ModelKeyBelongsTo`); it failed with `operator does not exist: character varying = bigint` (or `= uuid`).
 
 ## v1.1.0 - 2026-11-10
 

@@ -4,7 +4,10 @@ declare(strict_types=1);
 
 namespace Asignua\FilamentRedirects\Support;
 
+use Illuminate\Database\Eloquent\Concerns\HasUlids;
+use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Str;
 
 /**
  * Keys of host records (the entity a redirect leads to) are integers, UUIDs, ULIDs or any short string. A database can
@@ -23,15 +26,15 @@ final class Keys
     }
 
     /**
-     * A key as read back from a column, without knowing the model: an int for the canonical form of an integer within
-     * PHP_INT_MAX ("42", "0"), any other non-empty string ("000123", a UUID / ULID, a number too big for an int) as is;
-     * null for anything else. To look a record up, use the model-aware forModel(): "42" of a string-keyed model must
-     * stay "42".
+     * A key as read back from a column, without knowing the model: an int for the canonical form of a non-negative
+     * integer within PHP_INT_MAX ("42", "0"), any other non-empty string ("000123", "-5", a UUID / ULID, a number too
+     * big for an int) as is; null for a negative int and anything else. To look a record up, use the model-aware
+     * forModel(): "42" of a string-keyed model must stay "42".
      */
     public static function normalize(mixed $id): int|string|null
     {
         if (is_int($id)) {
-            return $id;
+            return $id >= 0 ? $id : null;
         }
 
         if (!is_string($id)) {
@@ -48,9 +51,10 @@ final class Keys
     }
 
     /**
-     * A key that fits the model: for an integer key an int (an int, or the canonical form of a non-negative integer
-     * within PHP_INT_MAX), for a string key the key as a string (never cast, so "000123" and "42" stay what they are,
-     * at most 64 characters); null when it cannot be one.
+     * A key that fits the model (a string is trimmed first): for an integer key an int (an int, or the canonical form
+     * of a non-negative integer within PHP_INT_MAX), for a string key the key as a string (never cast, so "000123" and
+     * "42" stay what they are, at most 64 characters) — and, for a HasUuids / HasUlids key, only a UUID / ULID, in
+     * lower case (as PostgreSQL hands a uuid back and HasUlids writes one); null when it cannot be one.
      *
      * @param class-string<Model>|Model $model
      */
@@ -58,17 +62,39 @@ final class Keys
     {
         $model = is_string($model) ? new $model : $model;
 
+        if (is_string($id)) {
+            $id = trim($id);
+        }
+
         if (in_array($model->getKeyType(), ['int', 'integer'], true)) {
-            $id = self::integer(is_string($id) ? trim($id) : $id);
+            $id = self::integer($id);
 
             return $id !== null && $id >= 0 ? $id : null;
         }
 
         if (is_int($id)) {
-            return (string) $id;
+            $id = (string) $id;
         }
 
-        return is_string($id) && $id !== '' && strlen($id) <= 64 ? $id : null;
+        if (!is_string($id) || $id === '' || strlen($id) > 64) {
+            return null;
+        }
+
+        // A HasUuids / HasUlids key takes only a UUID / ULID: PostgreSQL refuses anything else for a native uuid column
+        // (an error, not "no record").
+        if (in_array($model->getKeyName(), $model->uniqueIds(), true)) {
+            $traits = class_uses_recursive($model);
+
+            if (isset($traits[HasUuids::class])) {
+                return Str::isUuid($id) ? strtolower($id) : null;
+            }
+
+            if (isset($traits[HasUlids::class])) {
+                return Str::isUlid($id) ? strtolower($id) : null;
+            }
+        }
+
+        return $id;
     }
 
     /**

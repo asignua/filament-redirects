@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Asignua\FilamentRedirects\Models;
 
 use Asignua\FilamentRedirects\Enums\RedirectCode;
+use Asignua\FilamentRedirects\Relations\ModelKeyBelongsTo;
 use Asignua\FilamentRedirects\Relations\ModelKeyMorphTo;
 use Asignua\FilamentRedirects\Support\Keys;
 use Illuminate\Database\Eloquent\Builder;
@@ -74,6 +75,26 @@ class Redirect extends Model
     protected function newMorphTo(Builder $query, Model $parent, $foreignKey, $ownerKey, $type, $relation)
     {
         return new ModelKeyMorphTo($query, $parent, $foreignKey, $ownerKey, $type, $relation);
+    }
+
+    /**
+     * whereHasMorph('entity', …) builds a belongsTo() on `entity_id` per type: a string column against the record's
+     * integer / uuid key, compared as text on PostgreSQL.
+     *
+     * @template TRelatedModel of Model
+     * @template TDeclaringModel of Model
+     *
+     * @param Builder<TRelatedModel> $query
+     * @param TDeclaringModel        $child
+     * @param string                 $foreignKey
+     * @param string                 $ownerKey
+     * @param string                 $relation
+     *
+     * @return ModelKeyBelongsTo<TRelatedModel, TDeclaringModel>
+     */
+    protected function newBelongsTo(Builder $query, Model $child, $foreignKey, $ownerKey, $relation)
+    {
+        return (new ModelKeyBelongsTo($query, $child, $foreignKey, $ownerKey, $relation))->compareAsText($foreignKey === 'entity_id');
     }
 
     /**

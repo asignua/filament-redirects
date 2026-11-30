@@ -245,7 +245,8 @@ php artisan migrate
 
 **A relation from your model to its redirects** (`entity_id` is a string, which PostgreSQL does not compare with an
 integer): build it with `Relations\StringKeyMorphMany`, which binds the record key as a string, lazy and eager, instead
-of `morphMany()`:
+of `morphMany()`. The inverse `Redirect::whereHasMorph('entity', …)` compares the keys as text on PostgreSQL on its
+own:
 
 ```php
 use Asignua\FilamentRedirects\Models\Redirect;

@@ -91,6 +91,9 @@ class UuidKeysTest extends TestCase
         $this->assertSame('01J9Z7Y8X6W5V4T3S2R1Q0P9N8', Keys::normalize('01J9Z7Y8X6W5V4T3S2R1Q0P9N8'));
         $this->assertNull(Keys::normalize(''));
         $this->assertNull(Keys::normalize(['x']));
+        $this->assertNull(Keys::normalize(-5));
+        $this->assertSame('-5', Keys::normalize('-5'));
+        $this->assertSame(42, Keys::normalize(' 42 '));
         $this->assertTrue(Keys::same(42, '42'));
         $this->assertSame('42', Keys::column(42));
         $this->assertNull(Keys::column(null));
@@ -112,6 +115,22 @@ class UuidKeysTest extends TestCase
         $this->assertSame('42', Keys::forModel(Code::class, 42));
         $this->assertNull(Keys::forModel(Code::class, str_repeat('a', 65)));
         $this->assertNull(Keys::forModel(Code::class, new \stdClass));
+
+        // Trimmed; a negative number is no key of an integer model.
+        $this->assertSame(42, Keys::forModel(Post::class, ' 42 '));
+        $this->assertNull(Keys::forModel(Post::class, -5));
+        $this->assertNull(Keys::forModel(Post::class, '-5'));
+        $this->assertSame('000123', Keys::forModel(Code::class, ' 000123 '));
+
+        // A HasUuids / HasUlids key takes only a UUID / ULID, in lower case (a hand-typed upper-case UUID matches what
+        // PostgreSQL hands back; HasUlids writes lower case).
+        $uuid = '0195f8a0-7a3b-7c1e-9f00-0123456789ab';
+        $this->assertSame($uuid, Keys::forModel(Page::class, ' '.strtoupper($uuid).' '));
+        $this->assertNull(Keys::forModel(Page::class, '42'));
+        $this->assertNull(Keys::forModel(Page::class, 42));
+        $this->assertNull(Keys::forModel(Page::class, '01J9Z7Y8X6W5V4T3S2R1Q0P9N8'));
+        $this->assertSame('01j9z7y8x6w5v4t3s2r1q0p9n8', Keys::forModel(UlidCode::class, '01J9Z7Y8X6W5V4T3S2R1Q0P9N8'));
+        $this->assertNull(Keys::forModel(UlidCode::class, $uuid));
     }
 
     public function test_host_relations_bind_keys_of_the_host_model_type(): void
@@ -153,6 +172,28 @@ class UuidKeysTest extends TestCase
         }
 
         $this->assertCount(3, Redirect::query()->with('entity')->get()->filter(fn (Redirect $redirect): bool => $redirect->entity !== null));
+
+        // The inverse existence query, per record type.
+        $this->assertSame(1, Redirect::query()->whereHasMorph('entity', [PostWithRedirects::class])->count());
+        $this->assertSame(1, Redirect::query()->whereHasMorph('entity', [PageWithRedirects::class], fn ($query) => $query->whereKey($page->getKey()))->count());
+        $this->assertSame(1, Redirect::query()->whereHasMorph('entity', [Code::class])->count());
+    }
+
+    public function test_inverse_existence_queries_compare_the_record_key_as_text_on_postgres(): void
+    {
+        // SQL only, nothing connects: PostgreSQL compares neither varchar with bigint nor varchar with uuid.
+        config(['database.connections.pgsql_sql' => ['driver' => 'pgsql', 'host' => '127.0.0.1', 'database' => 'x', 'username' => 'x', 'password' => '', 'prefix' => '']]);
+        $table = (new Redirect)->getTable();
+
+        foreach ([PostWithRedirects::class, PageWithRedirects::class] as $class) {
+            $sql = Redirect::on('pgsql_sql')->whereHasMorph('entity', [$class])->toSql();
+            $this->assertStringContainsString('cast("'.$table.'"."entity_id" as varchar) = cast("'.(new $class)->getTable().'"."id" as varchar)', $sql, $class);
+        }
+
+        // Other databases convert on their own.
+        if (DB::connection()->getDriverName() !== 'pgsql') {
+            $this->assertStringNotContainsString('cast(', Redirect::query()->whereHasMorph('entity', [PostWithRedirects::class])->toSql());
+        }
     }
 
     public function test_the_upgrade_migration_turns_an_old_table_into_string_keys(): void
@@ -234,4 +275,9 @@ class PageWithRedirects extends Page
     {
         return Page::class;
     }
+}
+
+class UlidCode extends Model
+{
+    use \Illuminate\Database\Eloquent\Concerns\HasUlids;
 }
