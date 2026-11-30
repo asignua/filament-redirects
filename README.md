@@ -243,6 +243,25 @@ php artisan vendor:publish --tag=filament-redirects-migrations   # the migration
 php artisan migrate
 ```
 
+**A relation from your model to its redirects** (`entity_id` is a string, which PostgreSQL does not compare with an
+integer): build it with `Relations\StringKeyMorphMany`, which binds the record key as a string, lazy and eager, instead
+of `morphMany()`:
+
+```php
+use Asignua\FilamentRedirects\Models\Redirect;
+use Asignua\FilamentRedirects\Relations\StringKeyMorphMany;
+
+public function redirects(): StringKeyMorphMany
+{
+    $instance = $this->newRelatedInstance(Redirect::class);
+
+    return new StringKeyMorphMany($instance->newQuery(), $this, $instance->qualifyColumn('entity_type'), $instance->qualifyColumn('entity_id'), $this->getKeyName());
+}
+```
+
+`Redirect::entity()` binds the stored key in the record model's key type (`"42"` of a string-keyed record stays `"42"`);
+`Support\Keys::forModel()` does the same for your own lookups.
+
 ## Hooks of the registry
 
 Everything that is a closure lives on `Asignua\FilamentRedirects\Redirects` (set it in `AppServiceProvider`); each

@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace Asignua\FilamentRedirects\Models;
 
 use Asignua\FilamentRedirects\Enums\RedirectCode;
+use Asignua\FilamentRedirects\Relations\ModelKeyMorphTo;
 use Asignua\FilamentRedirects\Support\Keys;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
@@ -51,6 +53,27 @@ class Redirect extends Model
     public function entity(): MorphTo
     {
         return $this->morphTo();
+    }
+
+    /**
+     * `entity_id` reads back model-unaware ("42" → 42); the relation binds it in the key type of the record's model
+     * (PostgreSQL does not compare a varchar key with an integer).
+     *
+     * @template TRelatedModel of Model
+     * @template TDeclaringModel of Model
+     *
+     * @param Builder<TRelatedModel> $query
+     * @param TDeclaringModel        $parent
+     * @param string                 $foreignKey
+     * @param string                 $ownerKey
+     * @param string                 $type
+     * @param string                 $relation
+     *
+     * @return ModelKeyMorphTo<TRelatedModel, TDeclaringModel>
+     */
+    protected function newMorphTo(Builder $query, Model $parent, $foreignKey, $ownerKey, $type, $relation)
+    {
+        return new ModelKeyMorphTo($query, $parent, $foreignKey, $ownerKey, $type, $relation);
     }
 
     /**

@@ -6,9 +6,11 @@ namespace Asignua\FilamentRedirects\Tests\Feature;
 
 use Asignua\FilamentRedirects\Models\Redirect;
 use Asignua\FilamentRedirects\Redirects;
+use Asignua\FilamentRedirects\Relations\StringKeyMorphMany;
 use Asignua\FilamentRedirects\Resources\Redirects\Pages\ListRedirects;
 use Asignua\FilamentRedirects\Support\Keys;
 use Asignua\FilamentRedirects\Tests\TestCase;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -81,13 +83,76 @@ class UuidKeysTest extends TestCase
     public function test_keys(): void
     {
         $this->assertSame(42, Keys::normalize('42'));
+        $this->assertSame(0, Keys::normalize('0'));
         $this->assertSame('007', Keys::normalize('007'));
+        $this->assertSame('000123', Keys::normalize('000123'));
+        $this->assertSame(PHP_INT_MAX, Keys::normalize((string) PHP_INT_MAX));
+        $this->assertSame('9223372036854775808', Keys::normalize('9223372036854775808'));
         $this->assertSame('01J9Z7Y8X6W5V4T3S2R1Q0P9N8', Keys::normalize('01J9Z7Y8X6W5V4T3S2R1Q0P9N8'));
         $this->assertNull(Keys::normalize(''));
-        $this->assertNull(Keys::normalize(0));
+        $this->assertNull(Keys::normalize(['x']));
         $this->assertTrue(Keys::same(42, '42'));
         $this->assertSame('42', Keys::column(42));
         $this->assertNull(Keys::column(null));
+    }
+
+    public function test_model_aware_keys(): void
+    {
+        // A 19-digit key of an integer model.
+        $this->assertSame(PHP_INT_MAX, Keys::forModel(Post::class, (string) PHP_INT_MAX));
+        $this->assertSame(42, Keys::forModel(Post::class, '42'));
+        $this->assertNull(Keys::forModel(Post::class, '000123'));
+        $this->assertNull(Keys::forModel(Post::class, '9223372036854775808'));
+        $this->assertNull(Keys::forModel(Post::class, 'abc'));
+        $this->assertNull(Keys::forModel(Post::class, ['x']));
+
+        // A string key is never turned into an int.
+        $this->assertSame('000123', Keys::forModel(Code::class, '000123'));
+        $this->assertSame('42', Keys::forModel(Code::class, '42'));
+        $this->assertSame('42', Keys::forModel(Code::class, 42));
+        $this->assertNull(Keys::forModel(Code::class, str_repeat('a', 65)));
+        $this->assertNull(Keys::forModel(Code::class, new \stdClass));
+    }
+
+    public function test_host_relations_bind_keys_of_the_host_model_type(): void
+    {
+        Schema::create('codes', function (Blueprint $table): void {
+            $table->string('code', 20)->primary();
+            $table->timestamps();
+        });
+        $post = PostWithRedirects::query()->create(['slug' => 'p']);
+        $page = PageWithRedirects::query()->create(['slug' => 'q']);
+        $code = Code::query()->create(['code' => '42']);
+        Redirects::create('a', 'p', entity: $post);
+        Redirects::create('b', 'q', entity: $page);
+        Redirects::create('c', 'r', entity: $code);
+
+        // Lazy: the integer key is bound as a string.
+        $this->assertContains((string) $post->getKey(), $post->redirects()->getBindings());
+        $this->assertNotContains($post->getKey(), $post->redirects()->getBindings());
+        $this->assertCount(1, $post->redirects);
+        $this->assertCount(1, $page->redirects);
+
+        // Eager: whereIn with string bindings, not whereIntegerInRaw.
+        DB::enableQueryLog();
+        $posts = PostWithRedirects::query()->with('redirects')->get();
+        $eager = collect(DB::getQueryLog())->last();
+        DB::disableQueryLog();
+        $this->assertCount(1, $posts->firstOrFail()->redirects);
+        $this->assertContains((string) $post->getKey(), $eager['bindings']);
+        $this->assertCount(1, PageWithRedirects::query()->with('redirects')->firstOrFail()->redirects);
+        $this->assertSame(1, PostWithRedirects::query()->withCount('redirects')->firstOrFail()->redirects_count);
+        $this->assertSame(1, PageWithRedirects::query()->whereHas('redirects')->count());
+
+        // Back to the record, lazy and eager: "42" of a string-keyed record is bound as "42" (ModelKeyMorphTo).
+        $this->assertSame(42, Redirect::query()->where('old_path', 'c')->firstOrFail()->entity_id);
+        $this->assertContains('42', Redirect::query()->where('old_path', 'c')->firstOrFail()->entity()->getBindings());
+
+        foreach (Redirect::query()->get() as $redirect) {
+            $this->assertNotNull($redirect->entity);
+        }
+
+        $this->assertCount(3, Redirect::query()->with('entity')->get()->filter(fn (Redirect $redirect): bool => $redirect->entity !== null));
     }
 
     public function test_the_upgrade_migration_turns_an_old_table_into_string_keys(): void
@@ -109,5 +174,64 @@ class UuidKeysTest extends TestCase
         $this->assertContains(Schema::getColumnType('legacy_redirects', 'entity_id'), ['varchar', 'string']);
         $this->assertContains(['entity_type', 'entity_id'], array_map(fn (array $index): array => $index['columns'], Schema::getIndexes('legacy_redirects')));
         $this->assertSame(42, Redirect::query()->firstOrFail()->entity_id);
+    }
+}
+
+/**
+ * A string key that is neither a UUID nor a ULID.
+ */
+class Code extends Model
+{
+    public $incrementing = false;
+
+    protected $table = 'codes';
+
+    protected $primaryKey = 'code';
+
+    protected $keyType = 'string';
+
+    protected $guarded = [];
+}
+
+/**
+ * A host relation as the README shows it.
+ */
+class PostWithRedirects extends Post
+{
+    protected $table = 'posts';
+
+    /**
+     * @return StringKeyMorphMany<Redirect, $this>
+     */
+    public function redirects(): StringKeyMorphMany
+    {
+        $instance = $this->newRelatedInstance(Redirect::class);
+
+        return new StringKeyMorphMany($instance->newQuery(), $this, $instance->qualifyColumn('entity_type'), $instance->qualifyColumn('entity_id'), $this->getKeyName());
+    }
+
+    public function getMorphClass(): string
+    {
+        return Post::class;
+    }
+}
+
+class PageWithRedirects extends Page
+{
+    protected $table = 'pages';
+
+    /**
+     * @return StringKeyMorphMany<Redirect, $this>
+     */
+    public function redirects(): StringKeyMorphMany
+    {
+        $instance = $this->newRelatedInstance(Redirect::class);
+
+        return new StringKeyMorphMany($instance->newQuery(), $this, $instance->qualifyColumn('entity_type'), $instance->qualifyColumn('entity_id'), $this->getKeyName());
+    }
+
+    public function getMorphClass(): string
+    {
+        return Page::class;
     }
 }

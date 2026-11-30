@@ -4,9 +4,13 @@ declare(strict_types=1);
 
 namespace Asignua\FilamentRedirects\Support;
 
+use Illuminate\Database\Eloquent\Model;
+
 /**
- * Keys of host records (the entity a redirect leads to) are integers, UUIDs or ULIDs. A database can hand an integer
- * key back as "42", so keys are compared as strings and never cast to int.
+ * Keys of host records (the entity a redirect leads to) are integers, UUIDs, ULIDs or any short string. A database can
+ * hand an integer key back as "42", and PHP turns the array key "42" into 42, so keys are compared as strings, and a
+ * string becomes an int only when it is the canonical form of one ("42", not "042") — or, with forModel(), only when
+ * the model has an integer key.
  */
 final class Keys
 {
@@ -19,13 +23,15 @@ final class Keys
     }
 
     /**
-     * A key as read back from a column: an int for a whole positive number (so integer keys stay ints, as before), a
-     * non-empty string (UUID / ULID) as is; null for anything else.
+     * A key as read back from a column, without knowing the model: an int for the canonical form of an integer within
+     * PHP_INT_MAX ("42", "0"), any other non-empty string ("000123", a UUID / ULID, a number too big for an int) as is;
+     * null for anything else. To look a record up, use the model-aware forModel(): "42" of a string-keyed model must
+     * stay "42".
      */
     public static function normalize(mixed $id): int|string|null
     {
         if (is_int($id)) {
-            return $id > 0 ? $id : null;
+            return $id;
         }
 
         if (!is_string($id)) {
@@ -34,23 +40,61 @@ final class Keys
 
         $id = trim($id);
 
-        if ($id === '') {
+        if ($id === '' || strlen($id) > 64) {
             return null;
         }
 
-        if (ctype_digit($id) && strlen($id) < 19 && (int) $id > 0 && (string) (int) $id === $id) {
-            return (int) $id;
-        }
-
-        return strlen($id) <= 64 ? $id : null;
+        return self::integer($id) ?? $id;
     }
 
     /**
-     * The key as it is written to the key column: a string, which fits the string column of 1.2 and the integer column
-     * of older installs alike (PostgreSQL refuses to compare a varchar column with an integer).
+     * A key that fits the model: for an integer key an int (an int, or the canonical form of a non-negative integer
+     * within PHP_INT_MAX), for a string key the key as a string (never cast, so "000123" and "42" stay what they are,
+     * at most 64 characters); null when it cannot be one.
+     *
+     * @param class-string<Model>|Model $model
+     */
+    public static function forModel(Model|string $model, mixed $id): int|string|null
+    {
+        $model = is_string($model) ? new $model : $model;
+
+        if (in_array($model->getKeyType(), ['int', 'integer'], true)) {
+            $id = self::integer(is_string($id) ? trim($id) : $id);
+
+            return $id !== null && $id >= 0 ? $id : null;
+        }
+
+        if (is_int($id)) {
+            return (string) $id;
+        }
+
+        return is_string($id) && $id !== '' && strlen($id) <= 64 ? $id : null;
+    }
+
+    /**
+     * The key as it is written to a key column: a string, which fits an integer, a UUID / ULID and a string column
+     * alike (PostgreSQL refuses to compare a varchar column with an integer).
      */
     public static function column(int|string|null $id): ?string
     {
         return $id === null ? null : (string) $id;
+    }
+
+    /**
+     * An int, or the canonical form of a non-negative integer that fits one; null otherwise.
+     */
+    private static function integer(mixed $id): ?int
+    {
+        if (is_int($id)) {
+            return $id;
+        }
+
+        if (!is_string($id) || preg_match('/^(0|[1-9]\d*)$/', $id) !== 1) {
+            return null;
+        }
+
+        $int = filter_var($id, FILTER_VALIDATE_INT);
+
+        return $int === false ? null : $int;
     }
 }

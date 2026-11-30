@@ -7,6 +7,8 @@ All notable changes to `asignua/filament-redirects` are documented here.
 - UUID / ULID keys: a redirect can be tied (`entity:`, `Redirects::entityUsing()`) to a record keyed by a UUID / ULID. New installs: `entity_id` is a `string(64)` column. `Redirect::$entity_id` is `int|string` (an int for integer keys, as before); the key is written as a string (PostgreSQL-safe), also when a chain is flattened. New `Support\Keys`.
 - New optional migration `change_entity_id_to_string_on_redirects_table` for installs from before 1.2 that need string keys; existing installs with an integer column keep working without it.
 - The suite also runs with UUID user keys (extra CI job).
+- PostgreSQL: new `Relations\StringKeyMorphMany` for a host's `redirects()` relation (binds the record key as a string, lazy and eager; `has()` / `withCount()` compare as text), and `Redirect::entity()` binds the stored key in the record model's key type — an integer key against the string column failed with `operator does not exist: character varying = integer`.
+- `Keys::normalize()` turns only canonical integers within PHP_INT_MAX into an int (`"000123"` and longer numbers stay strings, `"0"` is 0); new model-aware `Keys::forModel()`.
 
 ## v1.1.0 - 2026-11-10
 
