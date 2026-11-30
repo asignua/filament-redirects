@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Asignua\FilamentRedirects\Models;
 
 use Asignua\FilamentRedirects\Enums\RedirectCode;
+use Asignua\FilamentRedirects\Support\Keys;
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Illuminate\Support\Carbon;
@@ -26,7 +28,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null  $last_hit_at
  * @property bool         $active
  * @property string|null  $entity_type
- * @property int|null     $entity_id
+ * @property int|string|null $entity_id an int for integer keys, a UUID / ULID string as is
  * @property Carbon|null  $created_at
  * @property Carbon|null  $updated_at
  * @property Model|null   $entity
@@ -49,6 +51,20 @@ class Redirect extends Model
     public function entity(): MorphTo
     {
         return $this->morphTo();
+    }
+
+    /**
+     * The key of the record it leads to: an int for integer keys, a UUID / ULID string as is. Written as a string,
+     * which fits the string column of 1.2 and the integer column of older installs alike.
+     *
+     * @return Attribute<int|string|null, int|string|null>
+     */
+    protected function entityId(): Attribute
+    {
+        return Attribute::make(
+            get: fn (mixed $value): int|string|null => Keys::normalize($value),
+            set: fn (int|string|null $value): ?string => Keys::column($value),
+        );
     }
 
     /**

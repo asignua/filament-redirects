@@ -30,7 +30,7 @@ class RedirectsServiceProvider extends PackageServiceProvider
             ->name(static::$name)
             ->hasConfigFile()
             ->hasTranslations()
-            ->hasMigrations(['create_redirects_table', 'create_not_found_log_table'])
+            ->hasMigrations(['create_redirects_table', 'create_not_found_log_table', 'change_entity_id_to_string_on_redirects_table'])
             ->hasCommands([FlushCommand::class, PruneCommand::class, RecheckCommand::class]);
     }
 

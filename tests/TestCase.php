@@ -110,7 +110,7 @@ abstract class TestCase extends Orchestra
     {
         $this->loadMigrationsFrom(__DIR__.'/../workbench/database/migrations');
 
-        foreach (['create_redirects_table', 'create_not_found_log_table'] as $stub) {
+        foreach (['create_redirects_table', 'create_not_found_log_table', 'change_entity_id_to_string_on_redirects_table'] as $stub) {
             $migration = include __DIR__.'/../database/migrations/'.$stub.'.php.stub';
             $migration->up();
         }

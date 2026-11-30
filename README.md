@@ -232,6 +232,17 @@ must update the table with raw SQL, call `Redirects::flushCache()` afterwards.
 The optional `entity` morph (`entity_type`, `entity_id`) records which record a redirect leads to; give it explicitly,
 or let `Redirects::entityUsing(fn (string $language, string $path): ?Model => ...)` find it from the target.
 
+**UUID / ULID keys.** `entity_id` is a string column (64 characters) since 1.2, so the record may have an integer, UUID or
+ULID key; `$redirect->entity_id` is an int for integer keys and the string otherwise. **Upgrading to 1.2:** an install made
+before 1.2 keeps working as it is for integer-keyed records. To tie redirects to records keyed by a UUID / ULID, publish the
+migrations again and run the new optional `change_entity_id_to_string_on_redirects_table` (existing ids stay, `42` →
+`"42"`; it does nothing on a column that is already a string):
+
+```bash
+php artisan vendor:publish --tag=filament-redirects-migrations   # the migrations you already have are kept
+php artisan migrate
+```
+
 ## Hooks of the registry
 
 Everything that is a closure lives on `Asignua\FilamentRedirects\Redirects` (set it in `AppServiceProvider`); each

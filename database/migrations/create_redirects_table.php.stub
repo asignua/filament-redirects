@@ -33,7 +33,10 @@ return new class extends Migration
             $table->unsignedInteger('hits')->default(0);
             $table->timestamp('last_hit_at')->nullable();
             $table->boolean('active')->default(true);
-            $table->nullableMorphs('entity');
+            // The record it leads to: any host model, so the key is a string (integer, UUID and ULID keys fit).
+            $table->string('entity_type')->nullable();
+            $table->string('entity_id', 64)->nullable();
+            $table->index(['entity_type', 'entity_id']);
             $table->timestamps();
 
             $table->unique(['old_path', 'language']);

@@ -8,6 +8,7 @@ use Asignua\FilamentRedirects\Enums\RedirectCode;
 use Asignua\FilamentRedirects\Models\NotFoundEntry;
 use Asignua\FilamentRedirects\Models\Redirect;
 use Asignua\FilamentRedirects\Redirects;
+use Asignua\FilamentRedirects\Support\Keys;
 use Asignua\FilamentRedirects\Support\RedirectCache;
 use Asignua\FilamentRedirects\Support\RedirectChain;
 use Asignua\FilamentRedirects\Support\RedirectPath;
@@ -271,7 +272,8 @@ class RedirectRepository
         $query->update([
             'to_path' => $redirect->to_path,
             'entity_type' => $redirect->entity_type,
-            'entity_id' => $redirect->entity_id,
+            // As a string: a query-builder update skips the model's mutator (PostgreSQL-safe on the string column).
+            'entity_id' => Keys::column($redirect->entity_id),
         ]);
     }
 
