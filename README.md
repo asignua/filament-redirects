@@ -40,7 +40,7 @@ fire on a real 404, they are always **one hop** (chains are collapsed when you s
 
 The redirects list - one hop, any status code, a hit counter per redirect:
 
-![Redirects](https://raw.githubusercontent.com/asignua/filament-redirects/v1.0.3/art/redirects.jpg)
+![The redirects table: old and new path, redirect type (301, 302, 307, 308, Gone), active status, hits and last hit](https://raw.githubusercontent.com/asignua/filament-redirects/v1.0.3/art/redirects.jpg)
 
 The 404 log - what visitors and Googlebot actually hit, with a referrer sample and the kind of client:
 
